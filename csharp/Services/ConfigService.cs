@@ -94,7 +94,16 @@ namespace ClaudeUsageTracker.Services
                 {
                     string json = File.ReadAllText(pathToRead);
                     var cfg = JsonSerializer.Deserialize<AppConfig>(json);
-                    if (cfg != null) return cfg;
+                    if (cfg != null)
+                    {
+                        if (!string.IsNullOrEmpty(cfg.SessionKey) &&
+                            !cfg.SessionKey.StartsWith("dpapi:", StringComparison.Ordinal))
+                        {
+                            cfg.SessionKey = ProtectSecret(cfg.SessionKey);
+                            Save(cfg);
+                        }
+                        return cfg;
+                    }
                 }
             }
             catch (Exception ex)

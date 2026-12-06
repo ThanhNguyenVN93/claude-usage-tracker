@@ -183,7 +183,7 @@ namespace ClaudeUsageTracker.Services
                 }
                 bool allowed = ForegroundTargetPolicy.IsHudAllowed(name, title, hasClaudeChild, onlyWithClaude);
 
-                if (allowed) LastTargetHwnd = hwnd;
+                if (allowed && ForegroundTargetPolicy.IsTerminalOrIde(name)) LastTargetHwnd = hwnd;
 
                 if (_lastAllowed != allowed)
                 {

@@ -46,7 +46,7 @@ namespace ClaudeUsageTracker.Services
 
         public ClaudeApiSyncService()
         {
-            _http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            _http = new HttpClient(new HttpClientHandler { UseCookies = false }) { Timeout = TimeSpan.FromSeconds(10) };
             _http.DefaultRequestHeaders.Add("User-Agent", ChromeUserAgent);
         }
 
@@ -106,6 +106,7 @@ namespace ClaudeUsageTracker.Services
         private async Task<(string? keyToPersist, string? authMsg)> SyncInsideLockAsync(AppConfig config)
         {
             _pendingAuthMsg = null;
+            LastError = null;
             var tried = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var (key, isDesktop) in EnumerateCandidateKeys(config))
@@ -142,8 +143,9 @@ namespace ClaudeUsageTracker.Services
         // tài khoản khác), rồi key Desktop (đang nhớ trong RAM, rồi cache config đã giải mã, rồi đọc mới).
         private IEnumerable<(string key, bool isDesktop)> EnumerateCandidateKeys(AppConfig config)
         {
-            if (IsValidKeyFormat(config.SessionKey))
-                yield return (config.SessionKey, false);
+            string manualKey = ConfigService.UnprotectSecret(config.SessionKey);
+            if (IsValidKeyFormat(manualKey))
+                yield return (manualKey, false);
 
             if (!config.AutoSessionKeyFromDesktop)
                 yield break;
@@ -196,7 +198,7 @@ namespace ClaudeUsageTracker.Services
             try { old?.Cancel(); } catch (ObjectDisposedException) { }
             old?.Dispose();
 
-            bool hasManual = IsValidKeyFormat(config.SessionKey);
+            bool hasManual = IsValidKeyFormat(ConfigService.UnprotectSecret(config.SessionKey));
             if (!hasManual && !config.AutoSessionKeyFromDesktop)
                 return;
 
@@ -256,8 +258,9 @@ namespace ClaudeUsageTracker.Services
             }
 
             LastError = null;
-            WriteCliUsage(usage);
-            WriteDesktopHistory(usage);
+            long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            WriteCliUsage(usage, nowMs);
+            WriteDesktopHistory(usage, nowMs);
 
             System.Diagnostics.Debug.WriteLine(
                 $"[ApiSync] ✅ session={usage.FiveHourPct:0.0}% weekly={usage.SevenDayPct:0.0}% " +
@@ -316,7 +319,7 @@ namespace ClaudeUsageTracker.Services
                 var psi = new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = curlPath,
-                    Arguments = "-s -w \"\\n%{http_code}\" -K -",
+                    Arguments = "--max-time 10 -s -w \"\\n%{http_code}\" -K -",
                     RedirectStandardInput = true,
                     RedirectStandardOutput = true,
                     UseShellExecute = false,
@@ -342,8 +345,17 @@ namespace ClaudeUsageTracker.Services
                 proc.StandardInput.Close();
 
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-                string output = await proc.StandardOutput.ReadToEndAsync(cts.Token);
-                await proc.WaitForExitAsync(cts.Token);
+                string output;
+                try
+                {
+                    output = await proc.StandardOutput.ReadToEndAsync(cts.Token);
+                    await proc.WaitForExitAsync(cts.Token);
+                }
+                catch
+                {
+                    try { if (!proc.HasExited) proc.Kill(); } catch { }
+                    return (0, null);
+                }
 
                 int lastNl = output.LastIndexOf('\n');
                 if (lastNl < 0)
@@ -369,12 +381,19 @@ namespace ClaudeUsageTracker.Services
                 if (code is 401 or 403) ReportAuthFailure(code);
                 return null;
             }
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Array || root.GetArrayLength() == 0) return null;
-            var org = root[0];
-            return org.TryGetProperty("uuid", out var u) ? u.GetString() :
-                   org.TryGetProperty("id",   out var i) ? i.GetString() : null;
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Array || root.GetArrayLength() == 0) return null;
+                var org = root[0];
+                return org.TryGetProperty("uuid", out var u) ? u.GetString() :
+                       org.TryGetProperty("id",   out var i) ? i.GetString() : null;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
         }
 
         private async Task<ApiUsageResult?> FetchUsageAsync(string sessionKey, string orgId)
@@ -386,8 +405,15 @@ namespace ClaudeUsageTracker.Services
                 if (code is 401 or 403) ReportAuthFailure(code);
                 return null;
             }
-            using var doc = JsonDocument.Parse(body);
-            return ParseUsage(doc.RootElement);
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                return ParseUsage(doc.RootElement);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
         }
 
         private static void AddHeaders(HttpRequestMessage req, string sessionKey)
@@ -463,7 +489,10 @@ namespace ClaudeUsageTracker.Services
                 }
             }
 
-            if (fiveHourPct == 0 && sevenDayPct == 0 && resetsAt == null) return null;
+            bool hasSchema = root.TryGetProperty("five_hour", out _)
+                          || root.TryGetProperty("seven_day", out _)
+                          || root.TryGetProperty("limits", out _);
+            if (!hasSchema) return null;
 
             return new ApiUsageResult
             {
@@ -476,7 +505,7 @@ namespace ClaudeUsageTracker.Services
 
         // ── Write cli-usage.json ─────────────────────────────────────────────
 
-        private static void WriteCliUsage(ApiUsageResult u)
+        private static void WriteCliUsage(ApiUsageResult u, long nowMs)
         {
             try
             {
@@ -503,7 +532,6 @@ namespace ClaudeUsageTracker.Services
                     catch { /* corrupt file, start fresh */ }
                 }
 
-                long nowMs  = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 long resetS = new DateTimeOffset(u.FiveHourResetsAt.ToUniversalTime()).ToUnixTimeSeconds();
 
                 using var ms  = new MemoryStream();
@@ -540,7 +568,7 @@ namespace ClaudeUsageTracker.Services
 
         // ── Write plan-usage-history.json ────────────────────────────────────
 
-        private static void WriteDesktopHistory(ApiUsageResult u)
+        private static void WriteDesktopHistory(ApiUsageResult u, long nowMs)
         {
             try
             {
@@ -568,7 +596,6 @@ namespace ClaudeUsageTracker.Services
                 }
 
                 // Thêm sample mới
-                long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 // InvariantCulture bắt buộc: culture vi-VN dùng dấu phẩy thập phân → "fh":8,5 làm hỏng JSON.
                 string newSample = string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"{{\"t\":{nowMs},\"u\":{{\"fh\":{u.FiveHourPct:0.##},\"sd\":{u.SevenDayPct:0.##}}}}}");

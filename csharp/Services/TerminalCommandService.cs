@@ -50,7 +50,7 @@ namespace ClaudeUsageTracker.Services
                 return (false, "Lệnh rỗng");
 
             IntPtr target = preferredHwnd;
-            if (target == IntPtr.Zero || !IsWindow(target))
+            if (target == IntPtr.Zero || !IsWindow(target) || !IsTerminalWindow(target))
             {
                 target = FindFallbackTerminalWindow();
             }
@@ -119,6 +119,21 @@ namespace ClaudeUsageTracker.Services
             catch (Exception ex)
             {
                 return (false, $"Lỗi gửi lệnh: {ex.Message}");
+            }
+        }
+
+        private static bool IsTerminalWindow(IntPtr hwnd)
+        {
+            try
+            {
+                GetWindowThreadProcessId(hwnd, out uint pid);
+                if (pid == 0) return false;
+                using var proc = Process.GetProcessById((int)pid);
+                return TerminalProcesses.Any(t => string.Equals(proc.ProcessName, t, StringComparison.OrdinalIgnoreCase));
+            }
+            catch
+            {
+                return false;
             }
         }
 

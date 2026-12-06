@@ -42,9 +42,10 @@ namespace ClaudeUsageTracker.Views
                 "✖ Chưa tìm thấy — hãy dùng Claude Code CLI ít nhất một lần (xem README)");
 
             // SessionKey — dùng PasswordBox (tự che bằng •)
-            if (!string.IsNullOrWhiteSpace(_config.SessionKey))
+            string decryptedKey = ConfigService.UnprotectSecret(_config.SessionKey);
+            if (!string.IsNullOrWhiteSpace(decryptedKey))
             {
-                PwdSessionKey.Password = _config.SessionKey;
+                PwdSessionKey.Password = decryptedKey;
                 TxtSessionKeyHint.Text = "✔ Đã cấu hình (để trống để xoá)";
                 TxtSessionKeyHint.Foreground = new SolidColorBrush(
                     System.Windows.Media.Color.FromRgb(0x10, 0xB9, 0x81));
@@ -112,8 +113,12 @@ namespace ClaudeUsageTracker.Views
             var rejected = new List<string>();
             // SessionKey — chỉ ghi nếu hợp lệ hoặc xoá
             string newKey = PwdSessionKey.Password.Trim();
-            if (newKey.StartsWith("sk-ant-") || string.IsNullOrEmpty(newKey))
-                _config.SessionKey = newKey;
+            if (string.IsNullOrEmpty(newKey))
+                _config.SessionKey = string.Empty;
+            else if (ClaudeApiSyncService.IsValidKeyFormat(newKey))
+                _config.SessionKey = ConfigService.ProtectSecret(newKey);
+            else
+                rejected.Add("SessionKey (định dạng sk-ant-... không hợp lệ)");
 
             if (TryParseInt(TxtApiSyncInterval.Text, out int apiInterval) && apiInterval >= 0)
                 _config.ApiSyncIntervalSeconds = apiInterval;
@@ -126,8 +131,6 @@ namespace ClaudeUsageTracker.Views
             if (TryParseInt(TxtStaleMinutes.Text, out int staleMinutes) && staleMinutes > 0)
                 _config.StaleThresholdMinutes = staleMinutes;
             else rejected.Add("Ngưỡng dữ liệu cũ (phút, > 0)");
-
-            AutoStartService.SetEnabled(ChkAutoStart.IsChecked == true);
 
             _config.EnableAlerts = ChkAlerts.IsChecked == true;
 
@@ -204,6 +207,8 @@ namespace ClaudeUsageTracker.Views
                 return;   // không đóng hộp thoại, không lưu gì cả
             }
             _config.WebhookUrl = webhook;
+
+            AutoStartService.SetEnabled(ChkAutoStart.IsChecked == true);
 
             if (rejected.Count > 0)
             {

@@ -764,7 +764,7 @@ namespace ClaudeUsageTracker
                 {
                     var webAns = MessageBox.Show("Bạn có muốn xem trang phát hành trên trình duyệt web không?",
                         "GitHub Releases", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                    if (webAns == MessageBoxResult.Yes)
+                    if (webAns == MessageBoxResult.Yes && !string.IsNullOrEmpty(release.HtmlUrl))
                         Process.Start(new ProcessStartInfo(release.HtmlUrl) { UseShellExecute = true });
                 }
             }
@@ -787,7 +787,7 @@ namespace ClaudeUsageTracker
                 {
                     var webAns = MessageBox.Show("Bạn có muốn xem trang phát hành trên trình duyệt web không?",
                         "GitHub Releases", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                    if (webAns == MessageBoxResult.Yes)
+                    if (webAns == MessageBoxResult.Yes && !string.IsNullOrEmpty(release.HtmlUrl))
                         Process.Start(new ProcessStartInfo(release.HtmlUrl) { UseShellExecute = true });
                 }
             }
@@ -878,13 +878,18 @@ exit /b 0";
             try
             {
                 string appDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                string tempScript = Path.Combine(Path.GetTempPath(), "claude-tracker-update.ps1");
+                string runId = Guid.NewGuid().ToString("N")[..8];
+                string tempScript = Path.Combine(Path.GetTempPath(), $"claude-tracker-update-{runId}.ps1");
+                string psTag = release.Tag.Replace("'", "''");
+                string psZipName = release.ZipName.Replace("'", "''");
+                string psZipUrl = release.ZipUrl.Replace("'", "''");
+                string psSumsUrl = release.SumsUrl.Replace("'", "''");
                 string psCode =
 $@"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ErrorActionPreference = 'Stop'
 Write-Host '========================================================' -ForegroundColor Cyan
-Write-Host '  DANG CAP NHAT CLAUDE USAGE TRACKER LEN {release.Tag}' -ForegroundColor Cyan
+Write-Host '  DANG CAP NHAT CLAUDE USAGE TRACKER LEN {psTag}' -ForegroundColor Cyan
 Write-Host '========================================================' -ForegroundColor Cyan
 Write-Host ''
 Write-Host '[1/4] Cho ung dung Claude Usage Tracker dong hoan toan...' -ForegroundColor Yellow
@@ -892,19 +897,19 @@ Start-Sleep -Seconds 1
 Stop-Process -Name 'ClaudeUsageTracker' -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
 
-$tempDir = Join-Path $env:TEMP 'ClaudeUsageTrackerUpdate'
+$tempDir = Join-Path $env:TEMP 'ClaudeUsageTrackerUpdate_{runId}'
 New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
-$zipPath = Join-Path $tempDir '{release.ZipName}'
+$zipPath = Join-Path $tempDir '{psZipName}'
 $sumsPath = Join-Path $tempDir 'SHA256SUMS.txt'
 
 Write-Host '[2/4] Dang tai ban moi tu GitHub...' -ForegroundColor Yellow
-Invoke-WebRequest -UseBasicParsing -Uri '{release.ZipUrl}' -OutFile $zipPath
-Invoke-WebRequest -UseBasicParsing -Uri '{release.SumsUrl}' -OutFile $sumsPath
+Invoke-WebRequest -UseBasicParsing -Uri '{psZipUrl}' -OutFile $zipPath
+Invoke-WebRequest -UseBasicParsing -Uri '{psSumsUrl}' -OutFile $sumsPath
 
 Write-Host '[3/4] Kiem tra ma bam SHA-256...' -ForegroundColor Yellow
 $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $sumsContent = Get-Content $sumsPath
-$pattern = [regex]::Escape('{release.ZipName}')
+$pattern = [regex]::Escape('{psZipName}')
 $matchedLine = $sumsContent | Where-Object {{ $_ -match $pattern }} | Select-Object -First 1
 $expected = if ($matchedLine) {{ (($matchedLine -split '\s+')[0]).ToLowerInvariant() }} else {{ '' }}
 

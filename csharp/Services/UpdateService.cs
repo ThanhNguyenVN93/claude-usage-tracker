@@ -79,6 +79,7 @@ namespace ClaudeUsageTracker.Services
                     string? url = a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
                     if (name == null || url == null) continue;
                     if (!url.StartsWith(allowedAssetPrefix, StringComparison.Ordinal)) continue; // chỉ tin URL của repo này
+                    if (!IsSafeUrl(url)) continue;
 
                     var zm = ZipRx.Match(name);
                     if (zm.Success && zm.Groups[1].Value == version.ToString(3)) { zipName = name; zipUrl = url; }
@@ -88,6 +89,7 @@ namespace ClaudeUsageTracker.Services
                 if (zipName == null || zipUrl == null || sumsUrl == null) return null;
 
                 string html = root.TryGetProperty("html_url", out var h) ? h.GetString() ?? "" : "";
+                if (!IsSafeUrl(html)) html = "";
                 string? body = root.TryGetProperty("body", out var b) ? b.GetString() : null;
                 if (body != null && body.Length > 800) body = body[..800] + "…";
 
@@ -97,6 +99,15 @@ namespace ClaudeUsageTracker.Services
             {
                 return null;
             }
+        }
+
+        private static bool IsSafeUrl(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            if (url.IndexOfAny(new[] { '\'', '"', '\r', '\n', ' ', '\t' }) >= 0) return false;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+            return uri.Scheme == Uri.UriSchemeHttps
+                || (uri.Scheme == Uri.UriSchemeHttp && (uri.Host == "127.0.0.1" || uri.Host == "localhost"));
         }
 
         // Dòng dạng "<sha256>  <tên file>" (chịu được CRLF/LF).
