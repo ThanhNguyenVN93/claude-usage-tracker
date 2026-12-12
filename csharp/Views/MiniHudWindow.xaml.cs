@@ -108,9 +108,13 @@ namespace ClaudeUsageTracker.Views
             // Số liệu cũ phải nhìn ra ngay là cũ: màu xanh/vàng theo ngưỡng khiến con số
             // đứng yên từ lâu trông y hệt số vừa cập nhật (cửa sổ 5h reset xong là lệch hẳn).
             bool outdated = info.IsStale || !info.DesktopRunning;
-            TxtPercent.Text = outdated ? $"{info.PercentUsed:0}%*" : $"{info.PercentUsed:0}%";
+            // Mẫu cũ hơn 5h thì cửa sổ 5h chắc chắn đã reset: con số không còn nghĩa gì, hiện "--".
+            bool windowExpired = outdated && !info.IsDemo
+                && (DateTime.Now - info.LastRefreshedAt) >= TimeSpan.FromHours(5);
+            TxtPercent.Text = windowExpired ? "--"
+                : outdated ? $"{info.PercentUsed:0}%*" : $"{info.PercentUsed:0}%";
             TxtPercent.ToolTip = outdated
-                ? $"Số liệu lúc {info.LastRefreshedAt:HH:mm:ss} — có thể không còn đúng"
+                ? $"Số liệu lúc {info.LastRefreshedAt:HH:mm:ss} — có thể không còn đúng. Mở Claude Desktop/Code rồi bấm Làm mới."
                 : null;
             PbUsage.Value = info.PercentUsed;
 
