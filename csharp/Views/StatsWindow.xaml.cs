@@ -116,7 +116,7 @@ namespace ClaudeUsageTracker.Views
                 });
 
                 var bar = new Grid { Margin = new Thickness(4, 0, 6, 0), Height = 8, VerticalAlignment = System.Windows.VerticalAlignment.Center };
-                double share = Math.Clamp(item.Share, 0.02, 1.0);
+                double share = Services.Compat.Clamp(item.Share, 0.02, 1.0);
                 bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(share, GridUnitType.Star) });
                 bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(1 - share, 0.0001), GridUnitType.Star) });
                 var fill = new Border { Background = Brush(fillHex), CornerRadius = new CornerRadius(4) };
@@ -210,7 +210,7 @@ namespace ClaudeUsageTracker.Views
             foreach (var p in series)
             {
                 double x = (p.Time - start).TotalSeconds / window.TotalSeconds * w;
-                poly.Points.Add(new System.Windows.Point(Math.Clamp(x, 0, w), YOf(p.Value, h)));
+                poly.Points.Add(new System.Windows.Point(Services.Compat.Clamp(x, 0, w), YOf(p.Value, h)));
             }
             ChartCanvas.Children.Add(poly);
         }
@@ -218,7 +218,7 @@ namespace ClaudeUsageTracker.Views
         private static double YOf(double percent, double height)
         {
             const double pad = 4;
-            return pad + (height - 2 * pad) * (1 - Math.Clamp(percent, 0, 100) / 100.0);
+            return pad + (height - 2 * pad) * (1 - Services.Compat.Clamp(percent, 0, 100) / 100.0);
         }
 
         private void DrawTimeline()

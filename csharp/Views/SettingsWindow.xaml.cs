@@ -135,7 +135,7 @@ namespace ClaudeUsageTracker.Views
             _config.EnableAlerts = ChkAlerts.IsChecked == true;
 
             // Chỉ nhận danh sách ngưỡng hợp lệ (số nguyên 1–100), sai thì giữ giá trị cũ.
-            var parsed = TxtThresholds.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            var parsed = TxtThresholds.Text.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim())
                 .Select(t => TryParseInt(t, out int v) ? v : -1)
                 .ToList();
             if (parsed.Count > 0 && parsed.All(v => v is > 0 and <= 100))

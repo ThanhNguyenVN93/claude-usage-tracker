@@ -127,7 +127,7 @@ namespace ClaudeUsageTracker.Services
         private AlertConfig BuildAlertConfig()
         {
             var thresholds = _config.AlertThresholds
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim())
                 .Select(s => int.TryParse(s, out int v) ? v : -1)
                 .Where(v => v is > 0 and <= 100)
                 .Distinct()

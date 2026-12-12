@@ -58,7 +58,7 @@ namespace ClaudeUsageTracker.Views
             if (ver != null)
                 TxtHudTitle.Text = $"CLAUDE USAGE  v{ver.Major}.{ver.Minor}.{ver.Build}";
 
-            Opacity = Math.Clamp(_config.HudOpacity, 0.5, 1.0);
+            Opacity = Services.Compat.Clamp(_config.HudOpacity, 0.5, 1.0);
             ApplyData(info);
             RestoreOrDefaultPosition();
 
@@ -276,7 +276,7 @@ namespace ClaudeUsageTracker.Views
         // và chặn mở hai hộp thoại cùng lúc. Tự mở SettingsWindow ở đây là lưu được config nhưng không áp dụng.
         private void BtnSettings_Click(object sender, RoutedEventArgs e) => _openSettings();
 
-        public void ApplyOpacity(double opacity) => Opacity = Math.Clamp(opacity, 0.5, 1.0);
+        public void ApplyOpacity(double opacity) => Opacity = Services.Compat.Clamp(opacity, 0.5, 1.0);
 
         private async void BtnQuickHaiku_Click(object sender, RoutedEventArgs e) =>
             await SendQuickCommandAsync("/model haiku");

@@ -344,17 +344,17 @@ Console.WriteLine("UpdateLogic");
     const string prefix = "https://github.com/o/r/releases/download/";
     string Json(string tag, string zipUrl, string sumsUrl, bool draft = false, bool pre = false, string? zipName = null)
         => $"{{\"tag_name\":\"{tag}\",\"draft\":{draft.ToString().ToLower()},\"prerelease\":{pre.ToString().ToLower()},\"html_url\":\"https://github.com/o/r/releases/tag/{tag}\",\"body\":\"ghi chú\",\"assets\":[" +
-           $"{{\"name\":\"{zipName ?? $"ClaudeUsageTracker-{tag}-win-x64.zip"}\",\"browser_download_url\":\"{zipUrl}\"}}," +
+           $"{{\"name\":\"{zipName ?? $"ClaudeUsageTracker-{tag}-win7-x86.zip"}\",\"browser_download_url\":\"{zipUrl}\"}}," +
            $"{{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"{sumsUrl}\"}}]}}";
 
-    var ok = UpdateLogic.ParseRelease(Json("v0.3.0", prefix + "v0.3.0/ClaudeUsageTracker-v0.3.0-win-x64.zip", prefix + "v0.3.0/SHA256SUMS.txt"), prefix);
-    Check("parse release hợp lệ", ok != null && ok.Version == new Version(0, 3, 0) && ok.ZipName == "ClaudeUsageTracker-v0.3.0-win-x64.zip" && ok.Notes == "ghi chú");
+    var ok = UpdateLogic.ParseRelease(Json("v0.3.0", prefix + "v0.3.0/ClaudeUsageTracker-v0.3.0-win7-x86.zip", prefix + "v0.3.0/SHA256SUMS.txt"), prefix);
+    Check("parse release hợp lệ", ok != null && ok.Version == new Version(0, 3, 0) && ok.ZipName == "ClaudeUsageTracker-v0.3.0-win7-x86.zip" && ok.Notes == "ghi chú");
     Check("asset trỏ ra domain lạ: từ chối",
         UpdateLogic.ParseRelease(Json("v0.3.0", "https://evil.example/x.zip", prefix + "v0.3.0/SHA256SUMS.txt"), prefix) == null);
     Check("draft bị bỏ qua", UpdateLogic.ParseRelease(Json("v0.3.0", prefix + "a.zip", prefix + "b", draft: true), prefix) == null);
     Check("prerelease bị bỏ qua", UpdateLogic.ParseRelease(Json("v0.3.0", prefix + "a.zip", prefix + "b", pre: true), prefix) == null);
     Check("tên zip không khớp phiên bản tag: từ chối",
-        UpdateLogic.ParseRelease(Json("v0.3.0", prefix + "a.zip", prefix + "b", zipName: "ClaudeUsageTracker-v0.2.0-win-x64.zip"), prefix) == null);
+        UpdateLogic.ParseRelease(Json("v0.3.0", prefix + "a.zip", prefix + "b", zipName: "ClaudeUsageTracker-v0.2.0-win7-x86.zip"), prefix) == null);
     Check("JSON hỏng không làm sập", UpdateLogic.ParseRelease("{ không phải json", prefix) == null);
 
     string h = new string('a', 64);
@@ -411,7 +411,7 @@ Console.WriteLine("UpdateLogic");
     { var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port; l.Stop(); }
     string origin = $"http://127.0.0.1:{port}";
 
-    string zipName = "ClaudeUsageTracker-v0.3.0-win-x64.zip";
+    string zipName = "ClaudeUsageTracker-v0.3.0-win7-x86.zip";
     string serveSums = $"{hashZip}  {zipName}\n";
     byte[] zipBytes = File.ReadAllBytes(good);
 

@@ -69,7 +69,7 @@ namespace ClaudeUsageTracker.Services
 
                 string temp = _path + ".tracker.tmp";
                 File.WriteAllText(temp, root.ToJsonString(WriteOptions));
-                File.Move(temp, _path, overwrite: true);
+                Compat.MoveOverwrite(temp, _path);
                 _cacheValid = false;   // ta vừa ghi: cache cũ không còn đúng
                 return true;
             }

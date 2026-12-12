@@ -12,7 +12,7 @@ namespace ClaudeUsageTracker.Services
             try
             {
                 File.WriteAllText(temp, content);
-                File.Move(temp, path, overwrite: true);
+                Compat.MoveOverwrite(temp, path);
             }
             catch
             {
@@ -27,7 +27,7 @@ namespace ClaudeUsageTracker.Services
             try
             {
                 File.WriteAllBytes(temp, bytes);
-                File.Move(temp, path, overwrite: true);
+                Compat.MoveOverwrite(temp, path);
             }
             catch
             {
@@ -42,7 +42,7 @@ namespace ClaudeUsageTracker.Services
             try
             {
                 File.WriteAllLines(temp, lines);
-                File.Move(temp, path, overwrite: true);
+                Compat.MoveOverwrite(temp, path);
             }
             catch
             {

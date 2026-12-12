@@ -25,7 +25,7 @@ namespace ClaudeUsageTracker.Services
                 using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
                 if (key?.GetValue(ValueName) is not string current) return;
 
-                string? exePath = Environment.ProcessPath;
+                string? exePath = Compat.ProcessPath;
                 if (string.IsNullOrEmpty(exePath)) return;
 
                 string expected = $"\"{exePath}\"";
@@ -41,7 +41,7 @@ namespace ClaudeUsageTracker.Services
 
             if (enabled)
             {
-                string exePath = Environment.ProcessPath ?? System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
+                string exePath = Compat.ProcessPath ?? System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
                 if (!string.IsNullOrEmpty(exePath))
                 {
                     key.SetValue(ValueName, $"\"{exePath}\"");

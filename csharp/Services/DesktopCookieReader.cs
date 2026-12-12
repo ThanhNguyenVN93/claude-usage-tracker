@@ -60,7 +60,7 @@ namespace ClaudeUsageTracker.Services
                 // Bắt buộc đường dẫn tuyệt đối, chặn UNC/device để không vô tình đọc qua SMB (lộ NTLM)
                 // hay đọc nhầm thư mục làm việc hiện tại.
                 baseDir = Path.GetFullPath(baseDir);
-                if (!Path.IsPathFullyQualified(baseDir) || baseDir.StartsWith(@"\\") || baseDir.StartsWith("//"))
+                if (!Compat.IsPathFullyQualified(baseDir) || baseDir.StartsWith(@"\\") || baseDir.StartsWith("//"))
                     return new Result(false, null, $"Thư mục Claude Desktop không hợp lệ: {baseDir}");
 
                 string localStatePath = Path.Combine(baseDir, "Local State");
@@ -264,27 +264,24 @@ namespace ClaudeUsageTracker.Services
             if (encrypted.Length < prefixLen + nonceLen + tagLen)
                 throw new InvalidDataException("Blob cookie v10/v11 thiếu nonce/tag.");
 
-            ReadOnlySpan<byte> all = encrypted;
-            ReadOnlySpan<byte> nonce = all.Slice(prefixLen, nonceLen);
-            ReadOnlySpan<byte> tag = all.Slice(encrypted.Length - tagLen, tagLen);
-            ReadOnlySpan<byte> cipher = all.Slice(prefixLen + nonceLen, encrypted.Length - prefixLen - nonceLen - tagLen);
+            byte[] nonce = new byte[nonceLen];
+            Array.Copy(encrypted, prefixLen, nonce, 0, nonceLen);
+            byte[] cipherAndTag = new byte[encrypted.Length - prefixLen - nonceLen];
+            Array.Copy(encrypted, prefixLen + nonceLen, cipherAndTag, 0, cipherAndTag.Length);
 
-            byte[] plain = new byte[cipher.Length];
-            using (var gcm = new AesGcm(aesKey, tagLen))
-            {
-                gcm.Decrypt(nonce, cipher, tag, plain);
-            }
+            byte[] plain = Compat.AesGcmDecrypt(aesKey, nonce, cipherAndTag);
 
             // Schema v24+: 32 byte đầu là SHA256(host_key). Cắt nếu khớp (version-agnostic: schema cũ
             // không có prefix nên hash gần như không bao giờ trùng 32 byte đầu).
-            ReadOnlySpan<byte> body = plain;
+            int bodyOffset = 0;
             if (!string.IsNullOrEmpty(hostKey) && plain.Length >= 32)
             {
-                byte[] hostHash = SHA256.HashData(Encoding.UTF8.GetBytes(hostKey));
-                if (CryptographicOperations.FixedTimeEquals(plain.AsSpan(0, 32), hostHash))
-                    body = plain.AsSpan(32);
+                byte[] hostHash = Compat.Sha256(Encoding.UTF8.GetBytes(hostKey));
+                byte[] head = new byte[32];
+                Array.Copy(plain, head, 32);
+                if (Compat.FixedTimeEquals(head, hostHash)) bodyOffset = 32;
             }
-            return Encoding.UTF8.GetString(body);
+            return Encoding.UTF8.GetString(plain, bodyOffset, plain.Length - bodyOffset);
         }
     }
 }

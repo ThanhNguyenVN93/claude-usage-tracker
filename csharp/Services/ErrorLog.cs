@@ -18,7 +18,7 @@ namespace ClaudeUsageTracker.Services
 
                 var info = new FileInfo(PathOnDisk);
                 if (info.Exists && info.Length > MaxBytes)
-                    File.Move(PathOnDisk, PathOnDisk + ".old", overwrite: true);
+                    Compat.MoveOverwrite(PathOnDisk, PathOnDisk + ".old");
 
                 File.AppendAllText(PathOnDisk,
                     $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {context}{Environment.NewLine}{ex}{Environment.NewLine}{Environment.NewLine}");

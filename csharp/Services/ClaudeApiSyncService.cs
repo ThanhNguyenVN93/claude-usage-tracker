@@ -348,7 +348,7 @@ namespace ClaudeUsageTracker.Services
                 string output;
                 try
                 {
-                    output = await proc.StandardOutput.ReadToEndAsync(cts.Token);
+                    output = await proc.StandardOutput.ReadToEndAsync().WaitAsync(cts.Token);
                     await proc.WaitForExitAsync(cts.Token);
                 }
                 catch
@@ -597,7 +597,7 @@ namespace ClaudeUsageTracker.Services
 
                 // Thêm sample mới
                 // InvariantCulture bắt buộc: culture vi-VN dùng dấu phẩy thập phân → "fh":8,5 làm hỏng JSON.
-                string newSample = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                string newSample = FormattableString.Invariant(
                     $"{{\"t\":{nowMs},\"u\":{{\"fh\":{u.FiveHourPct:0.##},\"sd\":{u.SevenDayPct:0.##}}}}}");
                 samplesRaw.Add(newSample);
 

@@ -41,7 +41,7 @@ namespace ClaudeUsageTracker.Services
         public const long MaxExeBytes  = 300L * 1024 * 1024;
 
         private static readonly Regex TagRx = new(@"^v?(\d+)\.(\d+)\.(\d+)$", RegexOptions.Compiled);
-        private static readonly Regex ZipRx = new(@"^ClaudeUsageTracker-v(\d+\.\d+\.\d+)-win-x64\.zip$", RegexOptions.Compiled);
+        private static readonly Regex ZipRx = new(@"^ClaudeUsageTracker-v(\d+\.\d+\.\d+)-win7-x86\.zip$", RegexOptions.Compiled);
         private static readonly Regex HashRx = new(@"^[0-9a-fA-F]{64}$", RegexOptions.Compiled);
 
         public static Version? ParseVersion(string? tag)
@@ -128,7 +128,7 @@ namespace ClaudeUsageTracker.Services
         public static bool VerifySha256(string filePath, string expectedHex)
         {
             using var fs = File.OpenRead(filePath);
-            string actual = Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant();
+            string actual = Compat.ToHex(Compat.Sha256(fs)).ToLowerInvariant();
             return string.Equals(actual, expectedHex, StringComparison.OrdinalIgnoreCase);
         }
 
@@ -211,7 +211,7 @@ namespace ClaudeUsageTracker.Services
             using var resp = await _http.GetAsync($"{_options.ApiBase}/releases/latest", ct);
             if (!resp.IsSuccessStatusCode) return null;
 
-            string json = await resp.Content.ReadAsStringAsync(ct);
+            string json = await resp.Content.ReadAsStringAsync();
             var release = UpdateLogic.ParseRelease(json, _options.AllowedAssetPrefix);
             return release != null && UpdateLogic.IsNewer(_current, release.Version) ? release : null;
         }
@@ -249,7 +249,7 @@ namespace ClaudeUsageTracker.Services
             resp.EnsureSuccessStatusCode();
             if (resp.Content.Headers.ContentLength > maxBytes) throw new InvalidDataException("File quá lớn");
 
-            using var stream = await resp.Content.ReadAsStreamAsync(ct);
+            using var stream = await resp.Content.ReadAsStreamAsync();
             using var ms = new MemoryStream();
             await CopyLimitedAsync(stream, ms, maxBytes, ct);
             return System.Text.Encoding.UTF8.GetString(ms.ToArray());
@@ -261,7 +261,7 @@ namespace ClaudeUsageTracker.Services
             resp.EnsureSuccessStatusCode();
             if (resp.Content.Headers.ContentLength > maxBytes) throw new InvalidDataException("File quá lớn");
 
-            using var stream = await resp.Content.ReadAsStreamAsync(ct);
+            using var stream = await resp.Content.ReadAsStreamAsync();
             using var fs = File.Create(path);
             await CopyLimitedAsync(stream, fs, maxBytes, ct);
         }
@@ -273,11 +273,11 @@ namespace ClaudeUsageTracker.Services
             var buffer = new byte[81920];
             long total = 0;
             int read;
-            while ((read = await input.ReadAsync(buffer, ct)) > 0)
+            while ((read = await input.ReadAsync(buffer, 0, buffer.Length, ct)) > 0)
             {
                 total += read;
                 if (total > maxBytes) throw new InvalidDataException("File vượt giới hạn kích thước");
-                await output.WriteAsync(buffer.AsMemory(0, read), ct);
+                await output.WriteAsync(buffer, 0, read, ct);
             }
         }
     }

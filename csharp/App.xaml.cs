@@ -82,6 +82,8 @@ namespace ClaudeUsageTracker
 
         protected override async void OnStartup(StartupEventArgs e)
         {
+            // Win7 SP1 + .NET Framework 4.8: mặc định không bật TLS 1.2, mà GitHub/claude.ai chỉ nhận TLS 1.2+.
+            System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;
             base.OnStartup(e);
 
             if (!TryAcquireSingleInstance())
@@ -137,7 +139,7 @@ namespace ClaudeUsageTracker
             _modelSwitch = new ModelSwitchService(_config);
             _updater = new UpdateService(CurrentVersion());
             _updateState = UpdateState.Load();
-            if (Environment.ProcessPath is string selfPath) UpdateLogic.CleanupOld(selfPath);
+            if (Services.Compat.ProcessPath is string selfPath) UpdateLogic.CleanupOld(selfPath);
             _watcherService = new ProcessWatcherService(_config.CheckIntervalSeconds);
             _fileWatcherService = new UsageFileWatcherService();
             _foregroundWatcher = new ForegroundAppWatcherService(() => _config.HudOnlyWithClaude);
@@ -971,7 +973,7 @@ Start-Sleep -Seconds 2
             var release = _availableUpdate;
             if (release == null) return;
 
-            string? exePath = Environment.ProcessPath;
+            string? exePath = Services.Compat.ProcessPath;
             if (exePath == null || !string.Equals(Path.GetFileName(exePath), UpdateLogic.ExeName, StringComparison.OrdinalIgnoreCase))
             {
                 MessageBox.Show($"Chỉ tự cập nhật được khi chạy từ {UpdateLogic.ExeName}.\nHãy tải bản mới tại:\n{release.HtmlUrl}",
@@ -1046,7 +1048,7 @@ Start-Sleep -Seconds 2
             try
             {
                 string root = Path.GetDirectoryName(keepDir)!;
-                string? running = Environment.ProcessPath is string p ? Path.GetDirectoryName(p) : null;
+                string? running = Services.Compat.ProcessPath is string p ? Path.GetDirectoryName(p) : null;
 
                 foreach (var dir in Directory.EnumerateDirectories(root))
                 {
@@ -1178,7 +1180,7 @@ Start-Sleep -Seconds 2
             using var dlg = new System.Windows.Forms.FolderBrowserDialog
             {
                 Description = "Chọn thư mục dự án muốn kiểm tra tối ưu Token",
-                UseDescriptionForTitle = true
+                ShowNewFolderButton = true
             };
             if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
 

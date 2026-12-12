@@ -11,6 +11,7 @@
     <Compile Include="..\Models\UsageSample.cs" />
     <Compile Include="..\Services\TrackerPaths.cs" />
     <Compile Include="..\Services\AtomicFile.cs" />
+    <Compile Include="..\Services\Compat.cs" />
     <Compile Include="..\Services\HistoryService.cs" />
     <Compile Include="..\Services\StatsService.cs" />
     <Compile Include="..\Services\AlertService.cs" />
@@ -30,9 +31,12 @@
 
   <ItemGroup>
     <!-- DesktopCookieReader dùng Microsoft.Data.Sqlite; bản e_sqlite3 3.x đã vá CVE. -->
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.4.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.11" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.4.0" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <!-- SelfTest là net11.0 thuần (không WindowsDesktop) nên cần package DPAPI rời. -->
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.4.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.0" />
   </ItemGroup>
 
