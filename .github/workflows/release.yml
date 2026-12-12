@@ -24,7 +24,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"          # vX.Y.Z
-          $ver = $tag.TrimStart('v')               # X.Y.Z
+          $ver = $tag.TrimStart('v') -replace '-win7$',''   # X.Y.Z (tag vX.Y.Z-win7 → bản Win7)
           echo "tag=$tag"       >> $env:GITHUB_OUTPUT
           echo "version=$ver"   >> $env:GITHUB_OUTPUT
 
