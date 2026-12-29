@@ -89,7 +89,7 @@ namespace ClaudeUsageTracker.Views
             _pendingQuickCompactVk  = _config.QuickCompactVirtualKey;
             TxtQuickCompactHotkey.Text = FormatHotkey(_pendingQuickCompactMod, _pendingQuickCompactVk);
 
-            TxtWebhookUrl.Text = _config.WebhookUrl;
+            TxtWebhookUrl.Text = ConfigService.UnprotectSecret(_config.WebhookUrl);
 
             var version = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version;
             TxtVersion.Text = $"Phiên bản {version?.ToString(3) ?? "?"} · nguồn dữ liệu usage và tuỳ chọn chạy nền";
@@ -206,7 +206,7 @@ namespace ClaudeUsageTracker.Views
                 TxtWebhookUrl.Focus();
                 return;   // không đóng hộp thoại, không lưu gì cả
             }
-            _config.WebhookUrl = webhook;
+            _config.WebhookUrl = webhook.Length > 0 ? ConfigService.ProtectSecret(webhook) : string.Empty;
 
             AutoStartService.SetEnabled(ChkAutoStart.IsChecked == true);
 

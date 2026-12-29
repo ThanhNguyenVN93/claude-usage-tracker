@@ -96,12 +96,26 @@ namespace ClaudeUsageTracker.Services
                     var cfg = JsonSerializer.Deserialize<AppConfig>(json);
                     if (cfg != null)
                     {
+                        bool upgraded = false;
                         if (!string.IsNullOrEmpty(cfg.SessionKey) &&
                             !cfg.SessionKey.StartsWith("dpapi:", StringComparison.Ordinal))
                         {
                             cfg.SessionKey = ProtectSecret(cfg.SessionKey);
-                            Save(cfg);
+                            upgraded = true;
                         }
+                        if (!string.IsNullOrEmpty(cfg.CachedDesktopSessionKey) &&
+                            !cfg.CachedDesktopSessionKey.StartsWith("dpapi:", StringComparison.Ordinal))
+                        {
+                            cfg.CachedDesktopSessionKey = ProtectSecret(cfg.CachedDesktopSessionKey);
+                            upgraded = true;
+                        }
+                        if (!string.IsNullOrEmpty(cfg.WebhookUrl) &&
+                            !cfg.WebhookUrl.StartsWith("dpapi:", StringComparison.Ordinal))
+                        {
+                            cfg.WebhookUrl = ProtectSecret(cfg.WebhookUrl);
+                            upgraded = true;
+                        }
+                        if (upgraded) Save(cfg);
                         return cfg;
                     }
                 }

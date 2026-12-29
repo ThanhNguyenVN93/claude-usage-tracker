@@ -31,8 +31,18 @@ function trimHistory(file) {
   }
 }
 
+const MAX_STDIN_BYTES = 1024 * 1024;
 let input = '';
-process.stdin.on('data', (chunk) => { input += chunk; });
+let inputTooLarge = false;
+process.stdin.on('data', (chunk) => {
+  if (inputTooLarge) return;
+  if (input.length + chunk.length > MAX_STDIN_BYTES) {
+    inputTooLarge = true;
+    input = '';
+    return;
+  }
+  input += chunk;
+});
 process.stdin.on('end', () => {
   let data = {};
   try { data = JSON.parse(input); } catch (e) { data = {}; }

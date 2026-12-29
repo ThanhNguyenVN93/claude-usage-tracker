@@ -741,6 +741,33 @@ Console.WriteLine("ConfigService.ProtectSecret round-trip (DPAPI)");
         ConfigService.ProtectSecret("") == "" && ConfigService.UnprotectSecret("") == "");
 }
 
+Console.WriteLine("Security hardening checks");
+{
+    string? prevEnv = Environment.GetEnvironmentVariable("CLAUDE_USAGE_TRACKER_UPDATE_API");
+    try
+    {
+        Environment.SetEnvironmentVariable("CLAUDE_USAGE_TRACKER_UPDATE_API", "http://localhost.evil.com/api");
+        Check("UpdateOptions từ chối localhost.evil.com",
+            UpdateOptions.FromEnvironment().ApiBase == UpdateOptions.DefaultApiBase);
+
+        Environment.SetEnvironmentVariable("CLAUDE_USAGE_TRACKER_UPDATE_API", "http://127.0.0.1.evil.com/api");
+        Check("UpdateOptions từ chối 127.0.0.1.evil.com",
+            UpdateOptions.FromEnvironment().ApiBase == UpdateOptions.DefaultApiBase);
+
+        Environment.SetEnvironmentVariable("CLAUDE_USAGE_TRACKER_UPDATE_API", "http://127.0.0.1:8080/");
+        Check("UpdateOptions chấp nhận http://127.0.0.1:8080",
+            UpdateOptions.FromEnvironment().ApiBase == "http://127.0.0.1:8080");
+    }
+    finally
+    {
+        Environment.SetEnvironmentVariable("CLAUDE_USAGE_TRACKER_UPDATE_API", prevEnv);
+    }
+
+    Check("IsSafeOrgId nhận UUID hợp lệ", ClaudeApiSyncService.IsSafeOrgId("12345678-abcd-ef00-1234-567890abcdef"));
+    Check("IsSafeOrgId chặn path traversal", !ClaudeApiSyncService.IsSafeOrgId("../admin"));
+    Check("IsSafeOrgId chặn ký tự query/quote", !ClaudeApiSyncService.IsSafeOrgId("org\"?x=1"));
+}
+
 Console.WriteLine();
 Console.WriteLine($"Kết quả: {passed} pass, {failed} fail");
 return failed == 0 ? 0 : 1;

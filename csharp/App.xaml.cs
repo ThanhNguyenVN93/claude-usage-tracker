@@ -54,7 +54,10 @@ namespace ClaudeUsageTracker
         private CountdownWindow? _countdownWindow;
         private DateTime _snoozeUntil;
         private DateTime _lastClaudeSeenAt;
-        private readonly HttpClient _webhookHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        private readonly HttpClient _webhookHttp = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        {
+            Timeout = TimeSpan.FromSeconds(10)
+        };
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool DestroyIcon(IntPtr hIcon);
@@ -259,8 +262,9 @@ namespace ClaudeUsageTracker
                 ToastWindow.ShowToast(title, message, icon, onAction: ShowHudFromToast, quickActions: quickActions);
             }
 
-            if (IsValidWebhook(_config.WebhookUrl))
-                _ = PostWebhookAsync(_config.WebhookUrl, title, message);
+            string webhookUrl = ConfigService.UnprotectSecret(_config.WebhookUrl);
+            if (IsValidWebhook(webhookUrl))
+                _ = PostWebhookAsync(webhookUrl, title, message);
         }
 
         // Click vào toast: _hud/_lastUsage có thể còn null nếu toast bắn ra trong lúc khởi động.
@@ -813,14 +817,14 @@ namespace ClaudeUsageTracker
         {
             try
             {
-                string batPath = Path.Combine(gitRoot, "update.bat");
-                if (!File.Exists(batPath))
-                {
-                    string script =
-@"@echo off
+                string runId = Guid.NewGuid().ToString("N")[..8];
+                string batPath = Path.Combine(Path.GetTempPath(), $"claude-tracker-git-update-{runId}.bat");
+                string safeRoot = gitRoot.Replace("\"", "");
+                string script =
+$@"@echo off
 title Cap nhat Claude Usage Tracker tu GitHub
 setlocal enabledelayedexpansion
-cd /d ""%~dp0""
+cd /d ""{safeRoot}""
 echo ========================================================
 echo   CAP NHAT CLAUDE USAGE TRACKER TU GITHUB
 echo ========================================================
@@ -835,29 +839,31 @@ if errorlevel 1 (
     echo.
     echo [LOI] git pull that bai. Vui long kiem tra ket noi mang hoac xung dot git.
     pause
+    del ""%~f0"" >nul 2>&1
     exit /b 1
 )
 echo.
 echo [3/3] Dang build lai ban Release...
-cd /d ""%~dp0csharp""
+cd /d ""{safeRoot}\csharp""
 dotnet build ClaudeUsageTracker.csproj -c Release
 if errorlevel 1 (
     echo.
     echo [LOI] Build that bai.
     pause
+    del ""%~f0"" >nul 2>&1
     exit /b 1
 )
 echo.
 echo [HOAN TAT] Dang khoi dong lai Claude Usage Tracker...
-start """" ""%~dp0csharp\bin\Release\net11.0-windows\ClaudeUsageTracker.exe""
+start """" ""{safeRoot}\csharp\bin\Release\net11.0-windows\ClaudeUsageTracker.exe""
 echo.
 echo ========================================================
 echo   CAP NHAT HOAN TAT THANH CONG!
 echo ========================================================
 timeout /t 3 >nul
+del ""%~f0"" >nul 2>&1
 exit /b 0";
-                    File.WriteAllText(batPath, script, System.Text.Encoding.UTF8);
-                }
+                File.WriteAllText(batPath, script, System.Text.Encoding.UTF8);
 
                 Process.Start(new ProcessStartInfo
                 {
@@ -909,9 +915,14 @@ Invoke-WebRequest -UseBasicParsing -Uri '{psSumsUrl}' -OutFile $sumsPath
 Write-Host '[3/4] Kiem tra ma bam SHA-256...' -ForegroundColor Yellow
 $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $sumsContent = Get-Content $sumsPath
-$pattern = [regex]::Escape('{psZipName}')
-$matchedLine = $sumsContent | Where-Object {{ $_ -match $pattern }} | Select-Object -First 1
-$expected = if ($matchedLine) {{ (($matchedLine -split '\s+')[0]).ToLowerInvariant() }} else {{ '' }}
+$pattern = '^([0-9a-fA-F]{{64}})\s+\*?' + [regex]::Escape('{psZipName}') + '$'
+$expected = ''
+foreach ($line in $sumsContent) {{
+    if ($line.Trim() -match $pattern) {{
+        $expected = $Matches[1].ToLowerInvariant()
+        break
+    }}
+}}
 
 if ([string]::IsNullOrEmpty($expected) -or $hash -ne $expected) {{
     Write-Host '[LOI] SHA-256 khong khop! Huy cap nhat de dam bao an toan.' -ForegroundColor Red
@@ -942,6 +953,7 @@ Write-Host '========================================================' -Foregroun
 Write-Host '  CAP NHAT HOAN TAT! DANG KHOI DONG LAI UNG DUNG...' -ForegroundColor Green
 Write-Host '========================================================' -ForegroundColor Green
 Start-Process (Join-Path $newDir 'ClaudeUsageTracker.exe')
+Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
 ";
                 File.WriteAllText(tempScript, psCode, System.Text.Encoding.UTF8);
@@ -1147,7 +1159,7 @@ Start-Sleep -Seconds 2
                 string escaped = System.Text.Json.JsonSerializer.Serialize(combined);
                 string payload = $"{{\"content\":{escaped}}}";
                 using var content = new StringContent(payload, Encoding.UTF8, "application/json");
-                await _webhookHttp.PostAsync(url, content);
+                using var resp = await _webhookHttp.PostAsync(url, content);
             }
             catch (Exception ex)
             {

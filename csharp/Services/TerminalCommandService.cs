@@ -79,6 +79,11 @@ namespace ClaudeUsageTracker.Services
                     await Task.Delay(20);
                 }
 
+                // Kiểm tra chắc chắn cửa sổ đích đang giữ focus trước khi đụng clipboard / gửi phím,
+                // tránh dán nhầm lệnh + Enter vào cửa sổ khác nếu SetForegroundWindow bị Windows chặn.
+                if (GetForegroundWindow() != target)
+                    return (false, "Không thể chuyển focus tới cửa sổ Terminal (bị Windows chặn).");
+
                 // Lưu tạm nội dung clipboard cũ để khôi phục sau khi dán
                 string? oldClip = null;
                 bool hadText = false;

@@ -23,10 +23,13 @@ namespace ClaudeUsageTracker.Services
         {
             string? over = Environment.GetEnvironmentVariable("CLAUDE_USAGE_TRACKER_UPDATE_API");
             if (!string.IsNullOrWhiteSpace(over)
-                && (over.StartsWith("http://127.0.0.1", StringComparison.Ordinal) || over.StartsWith("http://localhost", StringComparison.Ordinal)))
+                && Uri.TryCreate(over.Trim(), UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttp
+                && (uri.Host == "127.0.0.1" || uri.Host == "localhost")
+                && string.IsNullOrEmpty(uri.UserInfo))
             {
-                string origin = over.TrimEnd('/') + "/";
-                return new UpdateOptions(over.TrimEnd('/'), origin);
+                string clean = uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
+                return new UpdateOptions(clean, clean + "/");
             }
             return new UpdateOptions(DefaultApiBase, DefaultAssetPrefix);
         }
@@ -140,11 +143,14 @@ namespace ClaudeUsageTracker.Services
         {
             Directory.CreateDirectory(destDir);
             string destFull = Path.GetFullPath(destDir);
+            string destRoot = destFull.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                            + Path.DirectorySeparatorChar;
 
             using var zip = ZipFile.OpenRead(zipPath);
 
             bool exeFound = false;
             long totalExtracted = 0;
+            byte[] buffer = new byte[81920];
             foreach (var entry in zip.Entries)
             {
                 // Bỏ qua mục thư mục (tên rỗng)
@@ -154,20 +160,29 @@ namespace ClaudeUsageTracker.Services
 
                 // Bảo vệ path traversal: so khớp sau khi đã chuẩn hoá đường dẫn tuyệt đối.
                 string dest = Path.GetFullPath(Path.Combine(destFull, relative));
-                if (!dest.StartsWith(destFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                if (!dest.StartsWith(destRoot, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException($"Path traversal bị chặn: {entry.FullName}");
 
                 if (entry.Length > MaxExeBytes) throw new InvalidDataException($"File quá lớn: {entry.Name}");
 
-                // Giới hạn từng file chưa đủ: zip nhiều file vẫn có thể làm đầy ổ đĩa.
-                totalExtracted += entry.Length;
-                if (totalExtracted > MaxZipBytes)
-                    throw new InvalidDataException("Tổng dung lượng giải nén vượt giới hạn");
-
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                // Đếm byte thực tế khi giải nén để chặn zip bomb giả mạo header entry.Length.
+                long entryExtracted = 0;
                 using (var input = entry.Open())
                 using (var output = File.Create(dest))
-                    input.CopyTo(output);
+                {
+                    int read;
+                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        entryExtracted += read;
+                        totalExtracted += read;
+                        if (entryExtracted > MaxExeBytes)
+                            throw new InvalidDataException($"File quá lớn: {entry.Name}");
+                        if (totalExtracted > MaxZipBytes)
+                            throw new InvalidDataException("Tổng dung lượng giải nén vượt giới hạn");
+                        output.Write(buffer, 0, read);
+                    }
+                }
 
                 // exe phải nằm ở gốc: bản cài chạy ClaudeUsageTracker.exe ngay trong thư mục đó.
                 if (!relative.Contains(Path.DirectorySeparatorChar)

@@ -46,7 +46,10 @@ namespace ClaudeUsageTracker.Services
 
         public ClaudeApiSyncService()
         {
-            _http = new HttpClient(new HttpClientHandler { UseCookies = false }) { Timeout = TimeSpan.FromSeconds(10) };
+            _http = new HttpClient(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false })
+            {
+                Timeout = TimeSpan.FromSeconds(10)
+            };
             _http.DefaultRequestHeaders.Add("User-Agent", ChromeUserAgent);
         }
 
@@ -313,8 +316,12 @@ namespace ClaudeUsageTracker.Services
         {
             try
             {
+                if (string.IsNullOrWhiteSpace(url) || url.IndexOfAny(new[] { '"', '\'', '\r', '\n', '\t', ' ' }) >= 0)
+                    return (0, null);
+
+                // Chỉ dùng curl.exe từ System32 — tránh fallback tên tương đối gây binary planting ở CWD.
                 string curlPath = Path.Combine(Environment.SystemDirectory, "curl.exe");
-                if (!File.Exists(curlPath)) curlPath = "curl.exe";
+                if (!File.Exists(curlPath)) return (0, null);
 
                 var psi = new System.Diagnostics.ProcessStartInfo
                 {
@@ -371,6 +378,17 @@ namespace ClaudeUsageTracker.Services
             }
         }
 
+        internal static bool IsSafeOrgId(string? orgId)
+        {
+            if (string.IsNullOrEmpty(orgId) || orgId.Length > 128) return false;
+            foreach (char c in orgId)
+            {
+                bool ok = c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_';
+                if (!ok) return false;
+            }
+            return true;
+        }
+
         private async Task<string?> FetchOrgIdAsync(string sessionKey)
         {
             var (code, body) = await SendGetAsync("https://claude.ai/api/organizations", sessionKey);
@@ -387,8 +405,9 @@ namespace ClaudeUsageTracker.Services
                 var root = doc.RootElement;
                 if (root.ValueKind != JsonValueKind.Array || root.GetArrayLength() == 0) return null;
                 var org = root[0];
-                return org.TryGetProperty("uuid", out var u) ? u.GetString() :
-                       org.TryGetProperty("id",   out var i) ? i.GetString() : null;
+                string? id = org.TryGetProperty("uuid", out var u) ? u.GetString() :
+                             org.TryGetProperty("id",   out var i) ? i.GetString() : null;
+                return IsSafeOrgId(id) ? id : null;
             }
             catch (JsonException)
             {
@@ -398,6 +417,7 @@ namespace ClaudeUsageTracker.Services
 
         private async Task<ApiUsageResult?> FetchUsageAsync(string sessionKey, string orgId)
         {
+            if (!IsSafeOrgId(orgId)) return null;
             var (code, body) = await SendGetAsync($"https://claude.ai/api/organizations/{orgId}/usage", sessionKey);
             if (code is < 200 or >= 300 || string.IsNullOrEmpty(body))
             {

@@ -17,6 +17,7 @@ namespace ClaudeUsageTracker.Services
         // cho số liệu chính xác hơn (có giờ reset thật) khi đang dùng CLI để code.
         public static string CliUsagePath => TrackerPaths.CliUsage;
 
+        private const long MaxUsageFileBytes = 10 * 1024 * 1024;
         private TimeSpan _staleThreshold = TimeSpan.FromMinutes(15);
 
         public Task<UsageInfo> GetUsageAsync(AppConfig config)
@@ -118,7 +119,11 @@ namespace ClaudeUsageTracker.Services
         private UsageInfo? TryRead(string path, Func<UsageInfo?> reader)
         {
             if (!File.Exists(path)) return null;
-            try { return reader(); }
+            try
+            {
+                if (new FileInfo(path).Length > MaxUsageFileBytes) return null;
+                return reader();
+            }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[ClaudeUsage] Read error ({path}): {ex.Message}");

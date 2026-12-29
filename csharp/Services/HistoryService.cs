@@ -11,6 +11,7 @@ namespace ClaudeUsageTracker.Services
     // (cli-history.jsonl) thành một danh sách mẫu theo thời gian.
     public class HistoryService
     {
+        private const long MaxHistoryFileBytes = 50 * 1024 * 1024;
         private readonly string _desktopPath;
         private readonly string _cliPath;
 
@@ -72,7 +73,7 @@ namespace ClaudeUsageTracker.Services
             try
             {
                 var info = new FileInfo(path);
-                if (!info.Exists) return new List<UsageSample>();
+                if (!info.Exists || info.Length > MaxHistoryFileBytes) return new List<UsageSample>();
 
                 if (cache.data != null && cache.stamp == info.LastWriteTimeUtc && cache.length == info.Length)
                     return cache.data;
