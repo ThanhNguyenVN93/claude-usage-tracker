@@ -326,7 +326,11 @@ namespace ClaudeUsageTracker.Services
                 var psi = new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = curlPath,
-                    Arguments = "--max-time 10 -s -w \"\\n%{http_code}\" -K -",
+                    // -4: ép IPv4. Một số máy bật IPv6 trên NIC nhưng ISP/router không route được —
+                    // curl treo hết --max-time trên IPv6 rồi mới thử IPv4 (Happy Eyeballs không kịp/không
+                    // chạy), khiến fallback luôn timeout dù IPv4 thông bình thường. HttpClient/WinHTTP
+                    // không bị ảnh hưởng vì fallback IPv4 ở tầng đó nhanh hơn.
+                    Arguments = "-4 --max-time 10 -s -w \"\\n%{http_code}\" -K -",
                     RedirectStandardInput = true,
                     RedirectStandardOutput = true,
                     UseShellExecute = false,
@@ -347,8 +351,13 @@ namespace ClaudeUsageTracker.Services
                     $"header = \"anthropic-client-platform: web_claude_ai\"\n" +
                     $"header = \"User-Agent: {ChromeUserAgent}\"\n";
 
-                await proc.StandardInput.WriteAsync(configInput);
-                await proc.StandardInput.FlushAsync();
+                // Ghi thẳng byte UTF-8 KHÔNG BOM vào BaseStream thay vì proc.StandardInput.WriteAsync(string):
+                // StreamWriter mặc định của .NET chèn BOM (EF BB BF) vào byte đầu tiên, và curl.exe không
+                // parse được BOM đó khi đọc config từ stdin (-K -) → luôn lỗi "option -K: found an unknown
+                // config option" (exit 2), khiến fallback curl fail 100% các lần, không liên quan tới mạng.
+                byte[] configBytes = new System.Text.UTF8Encoding(false).GetBytes(configInput);
+                await proc.StandardInput.BaseStream.WriteAsync(configBytes, 0, configBytes.Length);
+                await proc.StandardInput.BaseStream.FlushAsync();
                 proc.StandardInput.Close();
 
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(12));
