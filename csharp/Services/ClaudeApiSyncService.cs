@@ -326,7 +326,11 @@ namespace ClaudeUsageTracker.Services
                 var psi = new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = curlPath,
-                    Arguments = "--max-time 10 -s -w \"\\n%{http_code}\" -K -",
+                    // -4: ép IPv4. Một số máy bật IPv6 trên NIC nhưng ISP/router không route được —
+                    // curl treo hết --max-time trên IPv6 rồi mới thử IPv4 (Happy Eyeballs không kịp/không
+                    // chạy), khiến fallback luôn timeout dù IPv4 thông bình thường. HttpClient/WinHTTP
+                    // không bị ảnh hưởng vì fallback IPv4 ở tầng đó nhanh hơn.
+                    Arguments = "-4 --max-time 10 -s -w \"\\n%{http_code}\" -K -",
                     RedirectStandardInput = true,
                     RedirectStandardOutput = true,
                     UseShellExecute = false,
