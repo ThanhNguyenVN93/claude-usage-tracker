@@ -351,8 +351,13 @@ namespace ClaudeUsageTracker.Services
                     $"header = \"anthropic-client-platform: web_claude_ai\"\n" +
                     $"header = \"User-Agent: {ChromeUserAgent}\"\n";
 
-                await proc.StandardInput.WriteAsync(configInput);
-                await proc.StandardInput.FlushAsync();
+                // Ghi thẳng byte UTF-8 KHÔNG BOM vào BaseStream thay vì proc.StandardInput.WriteAsync(string):
+                // StreamWriter mặc định của .NET chèn BOM (EF BB BF) vào byte đầu tiên, và curl.exe không
+                // parse được BOM đó khi đọc config từ stdin (-K -) → luôn lỗi "option -K: found an unknown
+                // config option" (exit 2), khiến fallback curl fail 100% các lần, không liên quan tới mạng.
+                byte[] configBytes = new System.Text.UTF8Encoding(false).GetBytes(configInput);
+                await proc.StandardInput.BaseStream.WriteAsync(configBytes, 0, configBytes.Length);
+                await proc.StandardInput.BaseStream.FlushAsync();
                 proc.StandardInput.Close();
 
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(12));
